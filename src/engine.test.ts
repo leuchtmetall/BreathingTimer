@@ -150,7 +150,9 @@ describe('BreathingEngine', () => {
     let prevPosition = -1;
     for (let ms = 0; ms < engine.cycleMs; ms += 113) {
       const s = engine.signalAt(ms)!;
-      const position = s.cycles * engine.cycleMs + offsets[s.phaseIndex] + s.phaseElapsed * 1000;
+      const offset = offsets[s.phaseIndex];
+      expect(offset).toBeDefined();
+      const position = s.cycles * engine.cycleMs + offset! + s.phaseElapsed * 1000;
       expect(position).toBeGreaterThan(prevPosition);
       prevPosition = position;
     }

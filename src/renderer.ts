@@ -35,7 +35,16 @@ const RETENTION_PULSE_SECONDS = 20;
  * decorative backdrop. Right after a start/phase change the track instead
  * shows the dimmed fill color of the previous phase (see FADE_MS).
  */
-const DIM_VARIANTS: Record<string, string> = {
+
+type ColorVarString =
+  | 'var(--color-in)'
+  | 'var(--color-out)'
+  | 'var(--color-hold-full)'
+  | 'var(--color-idle)'
+  | 'var(--color-breath)'
+  | 'var(--color-retention)';
+
+const DIM_VARIANTS: Record<ColorVarString, string> = {
   'var(--color-in)': 'var(--color-in-dim)',
   'var(--color-out)': 'var(--color-out-dim)',
   'var(--color-hold-full)': 'var(--color-hold-full-dim)',
@@ -44,7 +53,7 @@ const DIM_VARIANTS: Record<string, string> = {
   'var(--color-retention)': 'var(--color-retention-dim)',
 };
 
-const DARK_VARIANTS: Record<string, string> = {
+const DARK_VARIANTS: Record<ColorVarString, string> = {
   'var(--color-in)': 'var(--color-in-dark)',
   'var(--color-out)': 'var(--color-out-dark)',
   'var(--color-hold-full)': 'var(--color-hold-full-dark)',
@@ -54,7 +63,7 @@ const DARK_VARIANTS: Record<string, string> = {
 };
 
 /** Bright color of the filled arc for a phase (with its lung state). */
-export function arcColor({ kind, fill, role }: SessionSignal): string {
+export function arcColor({ kind, fill, role }: SessionSignal): ColorVarString {
   if (role === 'breath') return 'var(--color-breath)';
   if (role === 'retention') return 'var(--color-retention)';
   switch (kind) {
@@ -332,7 +341,7 @@ function countdownText(signal: SessionSignal, duration: number): string {
 }
 
 /** Dimmed shade of a bright phase color (for the unfilled track). */
-function dimmed(brightColor: string): string {
+function dimmed(brightColor: ColorVarString): string {
   return DIM_VARIANTS[brightColor];
 }
 
