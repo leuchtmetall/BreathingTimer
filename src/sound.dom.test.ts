@@ -10,7 +10,7 @@ it('does nothing under jsdom, which has no Web Audio', () => {
   const scheduler = new SoundScheduler();
   expect(() => {
     scheduler.unlock();
-    scheduler.setEnabled(true);
+    scheduler.setLevel('on');
     engine.start();
     scheduler.sync(engine);
     scheduler.recover();

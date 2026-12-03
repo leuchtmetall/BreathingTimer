@@ -722,6 +722,8 @@ describe('Space key shortcuts', () => {
     await load();
     expect(space($('#sound-toggle')).defaultPrevented).toBe(false);
     expect(state()).toBe('idle');
+    // The browser presses the switch (one level up); the app must not act as well.
+    expect($('#sound-toggle').dataset.level).toBe('on');
     // A focused Start is pressed by the browser, so the shortcut must not start a second time.
     expect(space($('#start')).defaultPrevented).toBe(false);
     expect(state()).toBe('idle');
@@ -916,9 +918,41 @@ describe('Debug menu', () => {
   });
 });
 
+describe('Sound switch', () => {
+  const toggle = () => $<HTMLButtonElement>('#sound-toggle');
+  const shown = () => ({
+    level: toggle().dataset.level,
+    label: toggle().getAttribute('aria-label'),
+    title: toggle().title,
+    query: new URLSearchParams(location.search).get('sound'),
+  });
+
+  it('is on by default, named for its state', async () => {
+    await load();
+    expect(shown()).toEqual({ level: 'on', label: 'Sound on', title: 'Sound on', query: null });
+    expect(toggle().hasAttribute('aria-pressed')).toBe(false);
+  });
+
+  it('cycles loud, off, and on again with each press', async () => {
+    await load();
+    click('sound-toggle');
+    expect(shown()).toEqual({ level: 'loud', label: 'Sound loud', title: 'Sound loud', query: 'loud' });
+    click('sound-toggle');
+    expect(shown()).toEqual({ level: 'off', label: 'Sound off', title: 'Sound off', query: 'off' });
+    click('sound-toggle');
+    expect(shown()).toEqual({ level: 'on', label: 'Sound on', title: 'Sound on', query: null });
+  });
+
+  it('has a third, outer wave for the loud state', async () => {
+    await load();
+    expect(toggle().querySelectorAll('.sound-waves, .sound-wave-loud')).toHaveLength(2);
+  });
+});
+
 describe('Settings in the URL', () => {
   const value = (id: string) => $<HTMLSelectElement>(`#${id}`).value;
   const pressed = (id: string) => $(`#${id}`).getAttribute('aria-pressed');
+  const soundLevel = () => $('#sound-toggle').dataset.level;
 
   it('takes the full setup from the query', async () => {
     await load('?pattern=breath-retention&tempo=slow&breaths=40&sound=off&theme=night');
@@ -926,7 +960,7 @@ describe('Settings in the URL', () => {
     expect(app().dataset.preset).toBe('breath-retention');
     expect(value('tempo-select')).toBe('slow');
     expect(value('breaths-select')).toBe('40');
-    expect(pressed('sound-toggle')).toBe('false');
+    expect(soundLevel()).toBe('off');
     expect(document.documentElement.dataset.theme).toBe('night');
     expect(pressed('theme-toggle')).toBe('true');
     delete document.documentElement.dataset.theme;
@@ -942,7 +976,7 @@ describe('Settings in the URL', () => {
     await load('?pattern=square&sound=off');
     expect(value('preset-select')).toBe('balanced');
     expect(value('tempo-select')).toBe('5.5');
-    expect(pressed('sound-toggle')).toBe('false');
+    expect(soundLevel()).toBe('off');
   });
 
   it('keeps a breath count given with another pattern for Breath Retention', async () => {
@@ -1003,17 +1037,20 @@ describe('Settings in the URL', () => {
     await load();
     choose('preset-select', '467');
     choose('tempo-select', 'slow');
-    click('sound-toggle');
+    click('sound-toggle'); // loud
+    click('sound-toggle'); // off
     await load(location.search);
     expect(value('preset-select')).toBe('467');
     expect(value('tempo-select')).toBe('slow');
-    expect(pressed('sound-toggle')).toBe('false');
+    expect(soundLevel()).toBe('off');
   });
 
   it('updates the query from the toggles during a session', async () => {
     await load();
     click('start');
     at(1_000);
+    click('sound-toggle');
+    expect(location.search).toBe('?pattern=balanced&tempo=5.5&sound=loud');
     click('sound-toggle');
     expect(location.search).toBe('?pattern=balanced&tempo=5.5&sound=off');
     click('theme-toggle');
@@ -1022,6 +1059,12 @@ describe('Settings in the URL', () => {
     at(2_000);
     expect(app().dataset.sessionState).toBe('running');
     delete document.documentElement.dataset.theme;
+  });
+
+  it('starts loud from the query', async () => {
+    await load('?sound=loud');
+    expect(soundLevel()).toBe('loud');
+    expect($('#sound-toggle').getAttribute('aria-label')).toBe('Sound loud');
   });
 
   it('keeps other parameters and the hash', async () => {
@@ -1131,11 +1174,25 @@ describe('Holding audio', () => {
     expect(contexts[1]!.played).toBeGreaterThan(0);
   });
 
+  it('keeps the same audio, with nothing queued again, when sound turns loud during a session', async () => {
+    await load();
+    click('start');
+    at(1_000);
+    const played = contexts[0]!.played;
+    click('sound-toggle');
+    expect($('#sound-toggle').dataset.level).toBe('loud');
+    at(2_000);
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]!.closes).toBe(0);
+    expect(contexts[0]!.played).toBe(played);
+  });
+
   it('releases audio when sound is turned off during a running session', async () => {
     await load();
     click('start');
     at(1_000);
-    click('sound-toggle');
+    click('sound-toggle'); // loud
+    click('sound-toggle'); // off
     expect(contexts[0]!.closes).toBe(1);
     at(2_000);
     expect(app().dataset.sessionState).toBe('running');

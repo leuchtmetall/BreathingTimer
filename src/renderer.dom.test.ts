@@ -796,8 +796,8 @@ describe('Sound switch wiring', () => {
     expect(toggle.type).toBe('button');
     expect(toggle.closest('.controls')).toBeNull();
     expect(toggle.closest('.display')).not.toBeNull();
-    expect(toggle.getAttribute('aria-label')).toBe('Sound');
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.getAttribute('aria-label')).toBe('Sound on');
+    expect(toggle.dataset.level).toBe('on');
     expect(toggle.disabled).toBe(false);
     toggle.focus();
     expect(document.activeElement).toBe(toggle);
@@ -817,7 +817,7 @@ describe('Sound switch wiring', () => {
     preset.dispatchEvent(new Event('change', { bubbles: true }));
     tempo.value = 'normal';
     tempo.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.dataset.level).toBe('on');
 
     const now = vi.spyOn(performance, 'now').mockReturnValue(0);
     click('start'); // the user action that unlocks audio
@@ -837,8 +837,12 @@ describe('Sound switch wiring', () => {
     // Next cue is the hold tick at 6 s: 0.5 s after the current position.
     expect(second[0]!.startAt).toBeCloseTo(resumed.currentTime + 0.5, 6);
 
+    toggle.click(); // loud, while running: the queued sounds only get louder
+    expect(toggle.dataset.level).toBe('loud');
+    expect(second.some(cancelled)).toBe(false);
+    expect(resumed.oscillators).toHaveLength(second.length);
     toggle.click(); // off, while running
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle.dataset.level).toBe('off');
     expect(second.every(cancelled)).toBe(true);
     click('pause');
     expect([label(), stats()]).toEqual(before);
@@ -847,7 +851,7 @@ describe('Sound switch wiring', () => {
     expect(resumed.oscillators).toHaveLength(second.length);
 
     toggle.click(); // on again, while running
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.dataset.level).toBe('on');
     const third = FakeAudioContext.instances.at(-1)!.oscillators;
     expect(third.length).toBeGreaterThan(0);
     expect(document.querySelector('#app')!.getAttribute('data-session-state')).toBe('running');
@@ -861,8 +865,10 @@ describe('Sound switch wiring', () => {
   it('turns sound on again after a reload', async () => {
     viStubRaf();
     await import('./main');
-    (document.querySelector('#sound-toggle') as HTMLButtonElement).click();
-    expect(document.querySelector('#sound-toggle')!.getAttribute('aria-pressed')).toBe('false');
+    const toggle = () => document.querySelector<HTMLButtonElement>('#sound-toggle')!;
+    toggle().click(); // loud
+    toggle().click(); // off
+    expect(toggle().dataset.level).toBe('off');
 
     // Reload from a URL with no `sound` parameter (the written query would keep
     // it off): fresh markup and a fresh run of the app module.
@@ -871,7 +877,7 @@ describe('Sound switch wiring', () => {
     const html = readFileSync(join(appRoot, 'index.html'), 'utf8');
     document.body.innerHTML = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>'));
     await import('./main');
-    expect(document.querySelector('#sound-toggle')!.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle().dataset.level).toBe('on');
   });
 });
 

@@ -1,4 +1,5 @@
 import { breathCountChoices, BREATH_RETENTION_ID, presetChoices } from './presets';
+import type { SoundLevel } from './sound';
 import type { Theme } from './theme';
 
 /** The settings a URL can carry; each field is present only when valid. */
@@ -6,7 +7,7 @@ export interface UrlSettings {
   presetId?: string;
   tempoId?: string;
   breaths?: number;
-  sound?: boolean;
+  sound?: SoundLevel;
   theme?: Theme;
 }
 
@@ -15,7 +16,7 @@ export interface CurrentSettings {
   presetId: string;
   tempoId: string;
   breaths: number;
-  sound: boolean;
+  sound: SoundLevel;
   /** The night mode override; null while the system preference applies. */
   theme: Theme | null;
 }
@@ -41,7 +42,7 @@ export function parseSettings(search: string): UrlSettings {
   if (breaths !== null && breathCountChoices.some((b) => String(b) === breaths)) settings.breaths = Number(breaths);
 
   const sound = params.get('sound');
-  if (sound === 'on' || sound === 'off') settings.sound = sound === 'on';
+  if (sound === 'on' || sound === 'off' || sound === 'loud') settings.sound = sound;
 
   const theme = params.get('theme');
   if (theme === 'day' || theme === 'night') settings.theme = theme;
@@ -51,7 +52,7 @@ export function parseSettings(search: string): UrlSettings {
 
 /**
  * The query string for the current settings, keeping any other parameters of
- * `currentSearch` first and in order. Defaults for sound and theme are left
+ * `currentSearch` first and in order. Defaults for sound (on) and theme are left
  * out; the breath count is written for Breath Retention only.
  */
 export function formatSettings(settings: CurrentSettings, currentSearch: string): string {
@@ -60,7 +61,7 @@ export function formatSettings(settings: CurrentSettings, currentSearch: string)
   params.set('pattern', settings.presetId);
   params.set('tempo', settings.tempoId);
   if (settings.presetId === BREATH_RETENTION_ID) params.set('breaths', String(settings.breaths));
-  if (!settings.sound) params.set('sound', 'off');
+  if (settings.sound !== 'on') params.set('sound', settings.sound);
   if (settings.theme) params.set('theme', settings.theme);
   return `?${params}`;
 }

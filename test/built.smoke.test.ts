@@ -242,7 +242,8 @@ describe('built single-file app (dist/index.html)', () => {
     const ticks = () => document.querySelectorAll('#ticks line').length;
     const toggle = document.querySelector<HTMLButtonElement>('#sound-toggle')!;
     expect(toggle).not.toBeNull();
-    expect(toggle.getAttribute('aria-pressed')).toBe('true'); // on by default
+    expect(toggle.dataset.level).toBe('on'); // on by default
+    expect(toggle.querySelector('.sound-wave-loud')).not.toBeNull();
 
     app.stepFrame();
     choose467(app);
@@ -251,7 +252,9 @@ describe('built single-file app (dist/index.html)', () => {
     app.advance(500);
     expect(ticks()).toBe(4); // 4-6-7 inhale
     toggle.click(); // jsdom has no Web Audio: switches, stays silent, no errors
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle.dataset.level).toBe('loud');
+    toggle.click();
+    expect(toggle.dataset.level).toBe('off');
     app.advance(4_000);
     expect(ticks()).toBe(6); // hold
     expect(app.errors).toEqual([]);

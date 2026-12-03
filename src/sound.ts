@@ -37,6 +37,16 @@ export interface AudioContextLike {
   close(): Promise<void>;
 }
 
+/** Sound switch state: silent, normal volume, or every sound louder. */
+export type SoundLevel = 'off' | 'on' | 'loud';
+
+/**
+ * Master gain while sound is loud: every voice louder by the same factor
+ * (about +6 dB). Voices never overlap, so the loudest peak (the breath-in
+ * sound, 0.45) times this must stay at or below 1 to avoid clipping.
+ */
+export const LOUD_GAIN = 2;
+
 /** A synthesized sound: a short enveloped oscillator, no audio files. */
 interface Voice {
   type: OscillatorType;
@@ -110,12 +120,16 @@ function setAudioSessionType(type: 'auto' | 'playback'): void {
  * timing when frames stop (hidden tab, locked screen). Session time maps to
  * audio time at each top-up; only new cues are mapped, so clock drift cannot
  * build up beyond one window. Audio is held only while a running session has
- * sound on: a page holding it stops other apps' audio on iOS.
+ * sound on: a page holding it stops other apps' audio on iOS. Every voice
+ * plays through one master gain that sets the level, so a level change also
+ * reaches sounds already queued.
  */
 export class SoundScheduler {
   private readonly createContext: () => AudioContextLike | null;
   private ctx: AudioContextLike | null = null;
-  private enabled = false;
+  /** Lives and dies with `ctx`. */
+  private master: GainLike | null = null;
+  private currentLevel: SoundLevel = 'off';
   private engine: BreathingEngine | null = null;
   /** Session ms up to which cues are queued, or null when nothing is. */
   private scheduledUntilMs: number | null = null;
@@ -129,8 +143,13 @@ export class SoundScheduler {
     this.createContext = createContext;
   }
 
+  get level(): SoundLevel {
+    return this.currentLevel;
+  }
+
+  /** Sound is on, at either volume. */
   get isEnabled(): boolean {
-    return this.enabled;
+    return this.currentLevel !== 'off';
   }
 
   /**
@@ -140,17 +159,24 @@ export class SoundScheduler {
   unlock(): void {
     if (!this.ctx) {
       this.ctx = this.createContext();
-      // Newer iOS Safari: play through the silent switch and keep playing
-      // while the screen is locked where the platform allows it.
-      if (this.ctx) setAudioSessionType('playback');
+      if (this.ctx) {
+        this.master = this.ctx.createGain();
+        this.master.connect(this.ctx.destination);
+        this.applyLevel();
+        // Newer iOS Safari: play through the silent switch and keep playing
+        // while the screen is locked where the platform allows it.
+        setAudioSessionType('playback');
+      }
     }
     // Rejects if audio is released first, and then there is nothing left to do.
     if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
 
-  setEnabled(on: boolean): void {
-    this.enabled = on;
-    if (!on) this.stop();
+  /** Off stops every pending sound; on and loud only change the master gain. */
+  setLevel(level: SoundLevel): void {
+    this.currentLevel = level;
+    if (level === 'off') this.stop();
+    this.applyLevel();
   }
 
   /**
@@ -246,7 +272,13 @@ export class SoundScheduler {
   }
 
   private get sessionNeedsAudio(): boolean {
-    return this.enabled && this.engine?.state === 'running';
+    return this.isEnabled && this.engine?.state === 'running';
+  }
+
+  /** Previews with sound off play at the normal level. */
+  private applyLevel(): void {
+    if (!this.ctx || !this.master) return;
+    this.master.gain.setValueAtTime(this.currentLevel === 'loud' ? LOUD_GAIN : 1, this.ctx.currentTime);
   }
 
   /** Lets other apps' audio play again; the next `unlock` starts a new context. */
@@ -254,6 +286,7 @@ export class SoundScheduler {
     if (!this.ctx || this.previews > 0) return;
     void this.ctx.close();
     this.ctx = null;
+    this.master = null;
     setAudioSessionType('auto');
   }
 
@@ -286,7 +319,7 @@ export class SoundScheduler {
     gain.gain.linearRampToValueAtTime(voice.peak, at + voice.attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + voice.duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.master!);
     const handle = { osc, gain };
     if (queued) this.pending.add(handle);
     osc.onended = () => {

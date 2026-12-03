@@ -1,7 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BreathingEngine, type Clock } from './engine';
 import { applyTempo, breathRetentionPreset, preset467, tempoNormal } from './presets';
-import { HORIZON_MS, SoundScheduler, type AudioContextLike, type GainLike, type OscillatorLike } from './sound';
+import {
+  HORIZON_MS,
+  LOUD_GAIN,
+  SoundScheduler,
+  type AudioContextLike,
+  type GainLike,
+  type OscillatorLike,
+  type SoundLevel,
+} from './sound';
 
 class FakeClock implements Clock {
   t = 0;
@@ -29,8 +37,13 @@ class FakeOscillator implements OscillatorLike {
 class FakeGain implements GainLike {
   peak = 0;
   end = 0;
+  /** Every `setValueAtTime` value, in order. */
+  set: number[] = [];
+  target: unknown = null;
   gain = {
-    setValueAtTime: () => {},
+    setValueAtTime: (value: number) => {
+      this.set.push(value);
+    },
     linearRampToValueAtTime: (value: number) => {
       this.peak = value;
     },
@@ -38,7 +51,9 @@ class FakeGain implements GainLike {
       this.end = time;
     },
   };
-  connect(): void {}
+  connect(target: unknown): void {
+    this.target = target;
+  }
   disconnect(): void {}
 }
 
@@ -49,6 +64,16 @@ class FakeAudioContext implements AudioContextLike {
   oscillators: FakeOscillator[] = [];
   gains: FakeGain[] = [];
   closes = 0;
+  /** The level gain: the one gain connected to the destination. */
+  get master(): FakeGain {
+    const masters = this.gains.filter((g) => g.target === this.destination);
+    expect(masters).toHaveLength(1);
+    return masters[0]!;
+  }
+  /** One gain per voice played, in order. */
+  get voiceGains(): FakeGain[] {
+    return this.gains.filter((g) => g.target !== this.destination);
+  }
   createOscillator(): FakeOscillator {
     const osc = new FakeOscillator();
     this.oscillators.push(osc);
@@ -76,7 +101,7 @@ function setup() {
   const engine = new BreathingEngine(applyTempo(preset467, tempoNormal), clock);
   const scheduler = new SoundScheduler(() => ctx);
   scheduler.unlock();
-  scheduler.setEnabled(true);
+  scheduler.setLevel('on');
   return { ctx, clock, engine, scheduler };
 }
 
@@ -113,9 +138,9 @@ describe('SoundScheduler', () => {
     const tick = cues.findIndex((c) => c.type === 'tick');
     const freq = (i: number) => ctx.oscillators[i]!.frequency.value;
     expect(new Set(phase.slice(0, 3).map(freq)).size).toBe(3);
-    const length = (i: number) => ctx.gains[i]!.end - ctx.oscillators[i]!.startAt!;
+    const length = (i: number) => ctx.voiceGains[i]!.end - ctx.oscillators[i]!.startAt!;
     for (const i of phase.slice(0, 3)) {
-      expect(ctx.gains[tick]!.peak).toBeLessThan(ctx.gains[i]!.peak);
+      expect(ctx.voiceGains[tick]!.peak).toBeLessThan(ctx.voiceGains[i]!.peak);
       expect(length(tick)).toBeLessThan(length(i));
     }
   });
@@ -160,22 +185,22 @@ describe('SoundScheduler', () => {
     scheduler.sync(engine);
     const first = ctx.oscillators[0]!;
     first.onended!(new Event('ended'));
-    scheduler.setEnabled(false);
+    scheduler.setLevel('off');
     expect(first.stops).not.toContain(0);
     expect(ctx.oscillators[1]!.stops).toContain(0);
   });
 
   it('stays silent until enabled and stops when disabled', () => {
     const { ctx, engine, scheduler } = setup();
-    scheduler.setEnabled(false);
+    scheduler.setLevel('off');
     engine.start();
     scheduler.sync(engine);
     expect(ctx.oscillators).toHaveLength(0);
     scheduler.unlock(); // the sound switch click during a running session
-    scheduler.setEnabled(true);
+    scheduler.setLevel('on');
     scheduler.sync(engine);
     expect(ctx.oscillators.length).toBeGreaterThan(0);
-    scheduler.setEnabled(false);
+    scheduler.setLevel('off');
     expect(ctx.oscillators.every((o) => o.stops.includes(0))).toBe(true);
   });
 
@@ -197,7 +222,7 @@ describe('SoundScheduler', () => {
     const scheduler = new SoundScheduler(() => null);
     expect(() => {
       scheduler.unlock();
-      scheduler.setEnabled(true);
+      scheduler.setLevel('on');
       engine.start();
       scheduler.sync(engine);
       scheduler.recover();
@@ -225,7 +250,7 @@ describe('SoundScheduler releasing audio', () => {
       return ctx;
     });
     scheduler.unlock();
-    scheduler.setEnabled(true);
+    scheduler.setLevel('on');
     engine.start();
     scheduler.sync(engine);
     return { contexts, session, clock, engine, scheduler };
@@ -241,7 +266,7 @@ describe('SoundScheduler releasing audio', () => {
   it.each([
     ['Reset', (engine: BreathingEngine) => engine.reset()],
     ['Pause', (engine: BreathingEngine) => engine.pause()],
-    ['sound off', (_: BreathingEngine, scheduler: SoundScheduler) => scheduler.setEnabled(false)],
+    ['sound off', (_: BreathingEngine, scheduler: SoundScheduler) => scheduler.setLevel('off')],
   ])('releases audio once on %s', (_name, act) => {
     const { contexts, session, engine, scheduler } = running();
     act(engine, scheduler);
@@ -341,7 +366,7 @@ describe('SoundScheduler with Breath Retention', () => {
     const engine = new BreathingEngine(applyTempo(breathRetentionPreset(20), tempoNormal), clock);
     const scheduler = new SoundScheduler(() => ctx);
     scheduler.unlock();
-    scheduler.setEnabled(true);
+    scheduler.setLevel('on');
     engine.start();
     return { ctx, clock, engine, scheduler };
   };
@@ -397,7 +422,7 @@ describe('preview (debug)', () => {
   const play = (setupOn: boolean, ...args: Parameters<SoundScheduler['preview']>) => {
     const ctx = new FakeAudioContext();
     const scheduler = new SoundScheduler(() => ctx);
-    scheduler.setEnabled(setupOn);
+    scheduler.setLevel(setupOn ? 'on' : 'off');
     scheduler.preview(...args);
     return { ctx, scheduler };
   };
@@ -418,7 +443,7 @@ describe('preview (debug)', () => {
     const voice = (...args: Parameters<SoundScheduler['preview']>) => {
       const { ctx } = play(true, ...args);
       const osc = ctx.oscillators[0]!;
-      return { freq: osc.frequency.value, peak: ctx.gains[0]!.peak, length: osc.stops[0]! - osc.startAt! };
+      return { freq: osc.frequency.value, peak: ctx.voiceGains[0]!.peak, length: osc.stops[0]! - osc.startAt! };
     };
     const tick = voice('tick');
     const breathIn = voice('breath', 'inhale');
@@ -442,5 +467,93 @@ describe('preview (debug)', () => {
     expect(ctx.oscillators).toHaveLength(1);
     scheduler.sync(new BreathingEngine(preset467, new FakeClock()));
     expect(ctx.oscillators[0]!.stops).toHaveLength(1); // only its own scheduled end
+  });
+});
+
+describe('sound level', () => {
+  const running = (level: SoundLevel) => {
+    const { ctx, engine, scheduler } = setup();
+    scheduler.setLevel(level);
+    engine.start();
+    scheduler.sync(engine);
+    return { ctx, engine, scheduler };
+  };
+  const previewAt = (level: SoundLevel, ...args: Parameters<SoundScheduler['preview']>) => {
+    const ctx = new FakeAudioContext();
+    const scheduler = new SoundScheduler(() => ctx);
+    scheduler.setLevel(level);
+    scheduler.preview(...args);
+    return ctx;
+  };
+
+  it('plays every voice through one master gain on the destination', () => {
+    const { ctx } = running('on');
+    expect(ctx.voiceGains.length).toBeGreaterThan(0);
+    expect(ctx.voiceGains.every((g) => g.target === ctx.master)).toBe(true);
+  });
+
+  it('sets the master gain to 1 when on and to LOUD_GAIN when loud', () => {
+    expect(running('on').ctx.master.set.at(-1)).toBe(1);
+    expect(running('loud').ctx.master.set.at(-1)).toBe(LOUD_GAIN);
+    expect(LOUD_GAIN).toBe(2);
+  });
+
+  it('switches on to loud mid-session through the master gain alone', () => {
+    const { ctx, engine, scheduler } = running('on');
+    const queued = [...ctx.oscillators];
+    scheduler.setLevel('loud');
+    scheduler.sync(engine);
+    expect(ctx.master.set.at(-1)).toBe(LOUD_GAIN);
+    expect(ctx.oscillators).toEqual(queued);
+    expect(queued.every((o) => !o.stops.includes(0))).toBe(true);
+    scheduler.setLevel('on');
+    expect(ctx.master.set.at(-1)).toBe(1);
+  });
+
+  it('leaves voice peaks unchanged by the level', () => {
+    const peaks = (level: SoundLevel) => running(level).ctx.voiceGains.map((g) => g.peak);
+    expect(peaks('loud')).toEqual(peaks('on'));
+  });
+
+  it('never clips: the loudest voice stays at or below full scale when loud', () => {
+    const sounds: Parameters<SoundScheduler['preview']>[] = [
+      ['phase', 'inhale'],
+      ['phase', 'hold'],
+      ['phase', 'exhale'],
+      ['tick'],
+      ['breath', 'inhale'],
+      ['breath', 'exhale'],
+      ['hold-minute'],
+    ];
+    const peaks = sounds.flatMap((args) => previewAt('on', ...args).voiceGains.map((g) => g.peak));
+    expect(Math.max(...peaks) * LOUD_GAIN).toBeLessThanOrEqual(1);
+  });
+
+  it('plays debug previews at the loud level only while loud', () => {
+    expect(previewAt('loud', 'tick').master.set).toEqual([LOUD_GAIN]);
+    expect(previewAt('on', 'tick').master.set).toEqual([1]);
+    expect(previewAt('off', 'tick').master.set).toEqual([1]);
+  });
+
+  it('starts a new master at the current level after a release', () => {
+    const contexts: FakeAudioContext[] = [];
+    const engine = new BreathingEngine(preset467, new FakeClock());
+    const scheduler = new SoundScheduler(() => {
+      contexts.push(new FakeAudioContext());
+      return contexts.at(-1)!;
+    });
+    scheduler.unlock();
+    scheduler.setLevel('loud');
+    engine.start();
+    scheduler.sync(engine);
+    engine.pause();
+    scheduler.sync(engine); // releases audio
+    expect(contexts[0]!.closes).toBe(1);
+    scheduler.unlock(); // the Resume click
+    engine.resume();
+    scheduler.sync(engine);
+    expect(contexts).toHaveLength(2);
+    expect(contexts[1]!.master.set).toEqual([LOUD_GAIN]);
+    expect(contexts[1]!.voiceGains.every((g) => g.target === contexts[1]!.master)).toBe(true);
   });
 });

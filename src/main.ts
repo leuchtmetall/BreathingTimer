@@ -12,7 +12,7 @@ import {
   type TempoChoice,
 } from './presets';
 import { arcColor, Renderer, type RenderTargets } from './renderer';
-import { SoundScheduler } from './sound';
+import { SoundScheduler, type SoundLevel } from './sound';
 import { NIGHT_QUERY, ThemeController } from './theme';
 import { formatSettings, parseSettings } from './url-settings';
 
@@ -141,7 +141,7 @@ function writeUrl(): void {
       presetId: selectedPreset.id,
       tempoId: selectedTempo.id,
       breaths: selectedBreaths,
-      sound: sound.isEnabled,
+      sound: sound.level,
       theme: theme.override,
     },
     location.search,
@@ -324,18 +324,26 @@ themeToggle.addEventListener('click', () => {
 });
 matchMedia?.(NIGHT_QUERY).addEventListener?.('change', () => favicon.refresh());
 
-// On at load unless the URL turns it off, and never stored, so a reload turns
-// it on again. Audio itself starts only with a running session, from a user action.
+// On at load unless the URL sets it, and never stored, so a reload turns it
+// on again. Each press turns it up, from loud back to off. Audio itself starts
+// only with a running session, from a user action.
 // Never touches the engine: available in every session state.
 const soundToggle = button('sound-toggle');
-const soundOn = urlSettings.sound ?? true;
-sound.setEnabled(soundOn);
-soundToggle.setAttribute('aria-pressed', String(soundOn));
+const NEXT_SOUND_LEVEL: Record<SoundLevel, SoundLevel> = { off: 'on', on: 'loud', loud: 'off' };
+const SOUND_LABELS: Record<SoundLevel, string> = { off: 'Sound off', on: 'Sound on', loud: 'Sound loud' };
+function showSoundLevel(level: SoundLevel): void {
+  soundToggle.dataset.level = level;
+  soundToggle.setAttribute('aria-label', SOUND_LABELS[level]);
+  soundToggle.title = SOUND_LABELS[level];
+}
+sound.setLevel(urlSettings.sound ?? 'on');
+showSoundLevel(sound.level);
 soundToggle.addEventListener('click', () => {
-  const on = !sound.isEnabled;
-  if (on && engine.state === 'running') sound.unlock();
-  sound.setEnabled(on);
-  soundToggle.setAttribute('aria-pressed', String(on));
+  const next = NEXT_SOUND_LEVEL[sound.level];
+  // Off to on during a session needs audio, from inside this click.
+  if (next === 'on' && engine.state === 'running') sound.unlock();
+  sound.setLevel(next);
+  showSoundLevel(next);
   sound.sync(engine);
   writeUrl();
 });
