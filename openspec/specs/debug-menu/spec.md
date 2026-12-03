@@ -78,7 +78,7 @@ The debug menu SHALL offer entries that show the results of a finished session o
 - **THEN** the results clear, as after any session
 
 ### Requirement: Sound buttons
-The debug menu SHALL offer one button for each sound the app makes: the inhale, hold, and exhale phase tones, the in-phase tick, the Breath Retention breath-in and breath-out sounds, and the hold minute melody. Pressing a button SHALL play that sound at once, whether a session is idle, running, or paused, and whether sound is on or off. It SHALL NOT change the session or the queued session sounds.
+The debug menu SHALL offer one button for each sound the app makes: the inhale, hold, and exhale phase tones, the in-phase tick, the Breath Retention breath-in and breath-out sounds, and the hold minute melody. Pressing a button SHALL play that sound at once, whether a session is idle, running, or paused, and whether sound is off, on, or loud. It SHALL play at the loud level while sound is loud, and at the normal level otherwise. It SHALL NOT change the session or the queued session sounds.
 
 #### Scenario: Play a tone while idle
 - **WHEN** the session is idle and the user presses the exhale tone button
@@ -95,3 +95,7 @@ The debug menu SHALL offer one button for each sound the app makes: the inhale, 
 #### Scenario: Session sounds unaffected
 - **WHEN** a session is running and the user presses the tick button
 - **THEN** the tick plays and the session's own sounds continue on time
+
+#### Scenario: Preview at the loud level
+- **WHEN** sound is loud and the user presses the tick button
+- **THEN** the tick plays at the loud level, the same as a session tick while sound is loud

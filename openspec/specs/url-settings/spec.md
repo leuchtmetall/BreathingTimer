@@ -22,7 +22,7 @@ At load, the system SHALL take its starting settings from the URL query paramete
 - **THEN** Box Breathing at 7 s per phase is selected
 
 ### Requirement: Query parameter values
-`pattern` SHALL take `balanced`, `box`, `467`, or `breath-retention`. `tempo` SHALL take the selected pattern's tempo choice: the phase length in seconds for Balanced Breathing (`4`, `5`, `5.5`, `6`, `7`) and Box Breathing (`3`, `4`, `5`, `7`, `8`), and `slow`, `normal`, or `fast` otherwise. `breaths` SHALL take `20`, `25`, `30`, `35`, or `40`. `sound` SHALL take `on` or `off`, and `theme` `day` or `night`.
+`pattern` SHALL take `balanced`, `box`, `467`, or `breath-retention`. `tempo` SHALL take the selected pattern's tempo choice: the phase length in seconds for Balanced Breathing (`4`, `5`, `5.5`, `6`, `7`) and Box Breathing (`3`, `4`, `5`, `7`, `8`), and `slow`, `normal`, or `fast` otherwise. `breaths` SHALL take `20`, `25`, `30`, `35`, or `40`. `sound` SHALL take `on`, `off`, or `loud`, and `theme` `day` or `night`.
 
 #### Scenario: Tempo by phase length
 - **WHEN** the app is opened with `?pattern=balanced&tempo=6`
@@ -35,6 +35,10 @@ At load, the system SHALL take its starting settings from the URL query paramete
 #### Scenario: Tempo without a pattern
 - **WHEN** the app is opened with `?tempo=4`
 - **THEN** Balanced Breathing at 4 s per phase is selected
+
+#### Scenario: Loud sound
+- **WHEN** the app is opened with `?sound=loud`
+- **THEN** sound is loud and the sound switch shows three waves
 
 ### Requirement: Invalid query values are ignored
 A missing, unknown, or invalid parameter value SHALL fall back to that setting's default without changing the other settings, and SHALL NOT stop the app from loading. A `tempo` that the selected pattern does not offer SHALL fall back to that pattern's default tempo. Unknown parameters SHALL be ignored.
@@ -75,7 +79,7 @@ When the app is served over http or https, every change to the pattern, tempo, b
 - **THEN** the query is updated and the session continues uninterrupted
 
 ### Requirement: Query contents
-The written query SHALL always carry `pattern` and `tempo`. It SHALL carry `breaths` only while Breath Retention is selected, `sound=off` only while sound is off, and `theme` only while a night mode override is applied. A written query SHALL restore the same settings when loaded.
+The written query SHALL always carry `pattern` and `tempo`. It SHALL carry `breaths` only while Breath Retention is selected, `sound=off` only while sound is off, `sound=loud` only while sound is loud, and `theme` only while a night mode override is applied. A written query SHALL restore the same settings when loaded.
 
 #### Scenario: Breath Retention query
 - **WHEN** the app is served over https and the user selects Breath Retention at Normal tempo with 35 breaths
@@ -84,6 +88,10 @@ The written query SHALL always carry `pattern` and `tempo`. It SHALL carry `brea
 #### Scenario: Defaults for sound and theme
 - **WHEN** the app is served over https, sound is on, and no night mode override is applied
 - **THEN** the query has no `sound` or `theme` parameter
+
+#### Scenario: Loud sound written
+- **WHEN** the app is served over https with sound on and the user presses the sound switch once
+- **THEN** the query carries `sound=loud`, and pressing it again changes that to `sound=off`
 
 #### Scenario: Override written
 - **WHEN** the app is served over https and the user applies the night mode override

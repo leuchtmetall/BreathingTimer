@@ -281,7 +281,7 @@ The Space shortcuts SHALL be ignored while a modifier key (Alt, Ctrl, Meta, or S
 
 #### Scenario: Focused button keeps Space
 - **WHEN** the session is idle, the sound switch has focus, and the user presses Space
-- **THEN** the sound switch toggles and no session starts
+- **THEN** the sound switch moves to its next state and no session starts
 
 #### Scenario: Held key does not repeat
 - **WHEN** the user starts a session with Space and keeps holding it
@@ -747,7 +747,7 @@ The system SHALL keep playing session sounds on time while the page is hidden or
 - **THEN** no further session sounds play
 
 ### Requirement: Sound switch
-The system SHALL provide a sound on/off switch, on by default, that the user can change in any session state, including while running or paused, without affecting the session. The setting SHALL NOT be stored by the app; it SHALL apply after a reload only when the loaded URL carries it, as defined by the url-settings capability.
+The system SHALL provide a sound switch with three states, off, on, and loud, on by default, that the user can change in any session state, including while running or paused, without affecting the session. Where other requirements say sound is on, the loud state is included. The setting SHALL NOT be stored by the app; it SHALL apply after a reload only when the loaded URL carries it, as defined by the url-settings capability.
 
 #### Scenario: Sound is on by default
 - **WHEN** the app is opened with no `sound` parameter and the user starts a session without touching the sound switch
@@ -762,8 +762,41 @@ The system SHALL provide a sound on/off switch, on by default, that the user can
 - **THEN** no further session sounds play, and the session continues uninterrupted
 
 #### Scenario: Setting is forgotten on reload
-- **WHEN** the user turns sound off and then reloads the app from a URL that carries no `sound` parameter, such as a local file
+- **WHEN** the user turns sound off or loud and then reloads the app from a URL that carries no `sound` parameter, such as a local file
 - **THEN** sound is on
+
+### Requirement: Sound switch press order
+Each press of the sound switch SHALL move it to the next state in the order off, on, loud, and from loud back to off.
+
+#### Scenario: Presses cycle through the states
+- **WHEN** sound is on and the user presses the sound switch three times
+- **THEN** sound is loud after the first press, off after the second, and on again after the third
+
+### Requirement: Loud sound level
+While sound is loud, every session sound SHALL play at the same pitch, length, and timing as while sound is on, but louder by one common factor, so the sounds keep their loudness relative to each other. No sound SHALL be distorted by clipping. Switching between on and loud during a running session SHALL apply from that moment, including to sounds already due later, without stopping or shifting any sound.
+
+#### Scenario: All sounds louder
+- **WHEN** sound is loud and a Breath Retention session runs through a round
+- **THEN** the breath sounds, phase-change tones, ticks, and hold melody each play louder than while sound is on, and the breath-in sound is still louder than the tick
+
+#### Scenario: Louder during a session
+- **WHEN** a session is running with sound on and the user switches to loud
+- **THEN** the next tick or phase change plays at the loud level, on time, and the session continues uninterrupted
+
+#### Scenario: Back to on through off
+- **WHEN** a session is running with sound loud and the user presses the switch twice
+- **THEN** no session sounds play while sound is off, and once sound is on they play at the normal level from the next tick or phase change
+
+### Requirement: Sound switch appearance
+The sound switch SHALL show a speaker icon: with no sound waves while off, with two sound waves while on, and with a third, outer sound wave while loud. Its accessible name SHALL state the current state.
+
+#### Scenario: Icon per state
+- **WHEN** the user presses the sound switch from on, then again, then again
+- **THEN** the icon shows three waves, then none, then two
+
+#### Scenario: State announced
+- **WHEN** a screen reader user focuses the sound switch while sound is loud
+- **THEN** the switch is announced with a name that says sound is loud
 
 ### Requirement: Audio is held only while session sounds are due
 The system SHALL hold the device's audio only while a session is running with sound on, so that audio from other apps is not interrupted at any other time. It SHALL release audio as soon as the session is reset or paused or sound is turned off, and SHALL NOT take audio again until a running session with sound on needs it. A debug sound button MAY hold audio for as long as its sound plays.
