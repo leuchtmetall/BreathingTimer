@@ -75,6 +75,32 @@ npx vitest           # watch mode
 
 The DOM tests run in jsdom, which has no Web Audio, so sound is tested against a fake audio context. Background and locked-screen playback, and whether other apps' audio keeps playing, still need a manual check on real devices.
 
+## Specifications (OpenSpec)
+
+The app's behavior is specified with [OpenSpec](https://github.com/Fission-AI/OpenSpec) (spec-driven schema), and new features start as an OpenSpec change before any code is written:
+
+1. **Propose:** a change folder in `openspec/changes/<change-name>/` with a proposal, a design, delta specs (the requirements added, modified, or removed), and a task list.
+2. **Apply:** implement the tasks, ticking them off in `tasks.md`.
+3. **Archive:** merge the delta specs into `openspec/specs/` and move the change to `openspec/changes/archive/`, prefixed with the date.
+
+The current specs, one folder per capability:
+
+- `openspec/specs/breathing-session/` — patterns, tempos, the session, display, sound, and keyboard controls
+- `openspec/specs/breath-retention/` — the Breath Retention pattern
+- `openspec/specs/url-settings/` — settings in the URL query string
+- `openspec/specs/debug-menu/` — the developer-only debug menu (phase jumps, results, sound checks)
+
+`openspec/changes/archive/` records every change made so far, with its reasoning. The specs are plain Markdown; to work with them from the command line, install the OpenSpec CLI (`npm install -g @fission-ai/openspec`) and use, for example:
+
+```sh
+openspec list            # active changes
+openspec list --specs    # specs
+openspec show <name>     # a change or spec
+openspec validate --all  # check the format of every change and spec
+```
+
+The repository doesn't include the OpenSpec slash commands or skills for AI coding assistants: run `openspec init` and pick your assistant to add them.
+
 ## Project layout
 
 - `index.html` — page markup
