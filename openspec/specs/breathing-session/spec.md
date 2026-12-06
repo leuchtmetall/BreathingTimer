@@ -258,7 +258,7 @@ While the session is idle, the system SHALL start a session when the user presse
 - **THEN** exactly one session starts
 
 ### Requirement: Space key never resets
-Space SHALL NOT end a session unless the Reset control itself has focus. While a session runs and focus is not on a button, Space SHALL do nothing apart from what Space key ends the hold in breath-retention defines.
+Space SHALL NOT end a session unless the Reset control itself has focus. While a session runs and focus is not on a button, Space SHALL do nothing apart from what Space key ends the hold in breath-retention defines (ending the hold, or skipping to it during the breathing part).
 
 #### Scenario: Space while running does not reset
 - **WHEN** a Balanced Breathing session is running, nothing is focused, and the user presses Space
@@ -501,7 +501,7 @@ The system SHALL activate night mode from the operating system's dark colour-sch
 - **THEN** the mode follows the operating system preference again
 
 ### Requirement: Session controls and labels are always visible
-The system SHALL show which action is available for the current session state: start when idle, reset when running, and, in debug mode only, pause when running and resume and reset when paused. Breath Retention additionally shows its Breathe in control during the hold.
+The system SHALL show which action is available for the current session state: start when idle, reset when running, and, in debug mode only, pause when running and resume and reset when paused. Breath Retention additionally shows its Hold control during the running breathing part and its Breathe in control during the hold.
 
 #### Scenario: Control visibility
 - **WHEN** debug mode is off and the session state is idle or running

@@ -725,6 +725,113 @@ describe('Breath Retention cues', () => {
   });
 });
 
+describe('Breath Retention skip to the hold', () => {
+  const BREATH_MS = 3_500;
+  const BREATHING_MS = 20 * BREATH_MS;
+  const setup = () => {
+    const clock = new FakeClock();
+    const engine = new BreathingEngine(applyTempo(breathRetentionPreset(20), tempoNormal), clock);
+    engine.start();
+    return { clock, engine };
+  };
+  /** Recovery breath in, 15 s hold, breath out at Normal tempo. */
+  const RECOVERY_MS = 1_750 + 15_000 + 1_750;
+
+  it('starts the hold at the skip and leaves out the remaining breaths', () => {
+    const { clock, engine } = setup();
+    clock.advance(16 * BREATH_MS + 500); // breath 17, 0.5 s into the breath in
+    const skipMs = engine.endBreathing();
+    expect(skipMs).toBe(16 * BREATH_MS + 500);
+    const hold = engine.signal()!;
+    expect([hold.role, hold.kind, hold.open, hold.breath, hold.completed]).toEqual(['retention', 'hold', true, 0, 0]);
+    expect(hold.phaseElapsed).toBe(0);
+    expect(engine.signalAt(skipMs! - 1).breath).toBe(17);
+    clock.advance(92_000);
+    expect(engine.signal()!.phaseElapsed).toBeCloseTo(92, 6);
+  });
+
+  it('skips the rest of a breath out', () => {
+    const { clock, engine } = setup();
+    clock.advance(2 * BREATH_MS + 1_750 + 800); // breath 3, inside the breath out
+    expect(engine.signal()!.kind).toBe('exhale');
+    expect(engine.endBreathing()).not.toBeNull();
+    expect(engine.signal()!.role).toBe('retention');
+  });
+
+  it('records the hold from the skip and runs the next round in full', () => {
+    const { clock, engine } = setup();
+    clock.advance(5 * BREATH_MS);
+    const skipMs = engine.endBreathing()!;
+    clock.advance(92_000);
+    const holdEnd = engine.endRetention()!;
+    expect(holdEnd).toBe(skipMs + 92_000);
+    expect(engine.holds).toEqual([92]);
+    const round2 = holdEnd + RECOVERY_MS;
+    const first = engine.signalAt(round2);
+    expect([first.role, first.breath, first.cycles, first.completed]).toEqual(['breath', 1, 1, 1]);
+    expect(engine.signalAt(round2 + BREATHING_MS - 1).breath).toBe(20);
+    expect(engine.signalAt(round2 + BREATHING_MS).role).toBe('retention');
+  });
+
+  it('ignores endBreathing outside the breathing part, while paused or idle, and for other presets', () => {
+    const { clock, engine } = setup();
+    clock.advance(1_000);
+    engine.pause();
+    expect(engine.endBreathing()).toBeNull();
+    engine.resume();
+    clock.advance(BREATHING_MS); // in the hold
+    expect(engine.endBreathing()).toBeNull();
+    engine.endRetention();
+    expect(engine.endBreathing()).toBeNull(); // recovery
+    engine.reset();
+    expect(engine.endBreathing()).toBeNull();
+    const other = new BreathingEngine(preset467, new FakeClock());
+    other.start();
+    expect(other.endBreathing()).toBeNull();
+  });
+
+  it('clears the skip on reset, so the next session runs full breathing parts', () => {
+    const { clock, engine } = setup();
+    clock.advance(3 * BREATH_MS);
+    engine.endBreathing();
+    engine.reset();
+    engine.start();
+    expect(engine.signalAt(BREATHING_MS - 1).breath).toBe(20);
+    expect(engine.signalAt(BREATHING_MS).role).toBe('retention');
+  });
+
+  it('places cues from the skip: no more breaths, the hold tone at once, minutes from the skip', () => {
+    const { clock, engine } = setup();
+    clock.advance(16 * BREATH_MS + 500);
+    const skipMs = engine.endBreathing()!;
+    const cues = engine.cuesBetween(0, skipMs + 125_000);
+    expect(cues.filter((c) => c.type === 'breath' && c.atMs >= skipMs)).toEqual([]);
+    expect(cues.filter((c) => c.type === 'breath')).toHaveLength(2 * 16 + 1);
+    expect(cues.filter((c) => c.type === 'phase')).toEqual([{ atMs: skipMs, type: 'phase', kind: 'hold' }]);
+    expect(cues.filter((c) => c.type === 'hold-minute').map((c) => c.atMs)).toEqual([
+      skipMs + 60_000,
+      skipMs + 120_000,
+    ]);
+    expect(engine.cuesBetween(skipMs, skipMs + 1)[0]).toEqual({ atMs: skipMs, type: 'phase', kind: 'hold' });
+  });
+
+  it('puts no breath cue at the hold start when the skip lands on a breath boundary', () => {
+    const { clock, engine } = setup();
+    clock.advance(4 * BREATH_MS); // breath 5 begins
+    const skipMs = engine.endBreathing()!;
+    expect(skipMs).toBe(4 * BREATH_MS);
+    const cues = engine.cuesBetween(0, skipMs + 1_000);
+    expect(
+      cues
+        .filter((c) => c.type === 'breath')
+        .map((c) => c.atMs)
+        .at(-1),
+    ).toBe(3 * BREATH_MS + 1_750);
+    expect(cues.filter((c) => c.atMs === skipMs)).toEqual([{ atMs: skipMs, type: 'phase', kind: 'hold' }]);
+    expect(engine.signal()!.role).toBe('retention');
+  });
+});
+
 describe('startAt (debug)', () => {
   it('starts a running session at the given session time from idle, running, or paused', () => {
     const clock = new FakeClock();

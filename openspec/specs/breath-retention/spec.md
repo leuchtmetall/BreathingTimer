@@ -7,7 +7,7 @@ Owns the Breath Retention preset: rounds of fast breathing followed by a breath 
 ## Requirements
 
 ### Requirement: Breath Retention round structure
-The system SHALL run Breath Retention as repeating rounds. Each round is the selected number of breaths, each a breath in followed by a breath out; then a hold with empty lungs that lasts until the user ends it; then a recovery breath in, a 15-second hold with full lungs, and a breath out. The next round then begins, until the user stops the session.
+The system SHALL run Breath Retention as repeating rounds. Each round is the selected number of breaths, each a breath in followed by a breath out, unless the user cuts the breathing part short with Hold; then a hold with empty lungs that lasts until the user ends it; then a recovery breath in, a 15-second hold with full lungs, and a breath out. The next round then begins, until the user stops the session.
 
 #### Scenario: Round order
 - **WHEN** a Breath Retention session with 30 breaths starts
@@ -16,6 +16,10 @@ The system SHALL run Breath Retention as repeating rounds. Each round is the sel
 #### Scenario: Rounds repeat
 - **WHEN** the recovery breath out of a round ends
 - **THEN** the first breath in of the next round begins
+
+#### Scenario: Breathing part cut short
+- **WHEN** the user presses Hold during breath 17 of 30
+- **THEN** the round continues with the hold, then the recovery, as if the breathing part had ended
 
 ### Requirement: Hold ends on user action
 The hold with empty lungs SHALL have no time limit and SHALL end only when the user presses the Breathe in control or uses the Space key shortcut for it. The Breathe in control SHALL be visible only while the hold is running.
@@ -33,33 +37,45 @@ The hold with empty lungs SHALL have no time limit and SHALL end only when the u
 - **THEN** the Breathe in control is not visible
 
 ### Requirement: Space key ends the hold
-While the hold with empty lungs is running, the system SHALL end the hold when the user presses Space, exactly as if Breathe in had been pressed, under the same conditions as the other Space shortcuts. Used this way, Space SHALL NOT scroll the page. Outside the hold, Space SHALL NOT affect a running Breath Retention session.
+While the hold with empty lungs is running, the system SHALL end the hold when the user presses Space, exactly as if Breathe in had been pressed; while the breathing part is running, the system SHALL skip to the hold when the user presses Space, exactly as if Hold had been pressed. Both apply under the same conditions as the other Space shortcuts. Used this way, Space SHALL NOT scroll the page. In the recovery, Space SHALL NOT affect a running Breath Retention session.
 
 #### Scenario: Space ends the hold
 - **WHEN** the hold is running, nothing is focused, and the user presses Space
 - **THEN** the hold ends at that moment, the recovery breath in begins, and the recovery tone plays at once, as for Breathe in
 
+#### Scenario: Space skips to the hold
+- **WHEN** the breathing part is running, nothing is focused, and the user presses Space
+- **THEN** the remaining breaths are skipped and the hold begins at once, as for Hold
+
 #### Scenario: Space outside the hold
-- **WHEN** a Breath Retention session is in its breathing or recovery part and the user presses Space
+- **WHEN** a Breath Retention session is in its recovery part and the user presses Space
 - **THEN** nothing changes
 
 #### Scenario: Held key from Start does not end a hold
-- **WHEN** the user starts a session with Space and is still holding it when a hold begins
-- **THEN** the hold keeps running until a new Space press or Breathe in
+- **WHEN** the user starts a session with Space and is still holding it during the breathing part and when a hold begins
+- **THEN** the breathing part runs on and the hold keeps running until a new Space press or the matching control is pressed
+
+#### Scenario: One press skips but does not end the hold
+- **WHEN** the user presses Space during the breathing part and keeps holding it
+- **THEN** the hold begins and keeps running until a new Space press or Breathe in
 
 #### Scenario: Focused Reset during the hold
-- **WHEN** the hold is running, the Reset control has focus, and the user presses Space
-- **THEN** the session ends as for Reset, and the hold is not ended as a Breathe in
+- **WHEN** the hold or the breathing part is running, the Reset control has focus, and the user presses Space
+- **THEN** the session ends as for Reset, and the hold is neither started nor ended by the shortcut
 
 ### Requirement: Breathe in placement
-The Breathe in control SHALL be shown centered on its own row above the preset controls (Breathing pattern, Tempo, Breaths), apart from the Reset control. For every pattern and in every session state, this row SHALL keep its space when Breathe in is hidden, so the circle and the other controls do not move when a session starts or ends, when the hold starts or ends, or when the selected pattern changes.
+The Breathe in and Hold controls SHALL be shown centered, at the same position, on their own row above the preset controls (Breathing pattern, Tempo, Breaths), apart from the Reset control. At most one of them SHALL be visible at a time. For every pattern and in every session state, this row SHALL keep its space when both are hidden, so the circle and the other controls do not move when a session starts or ends, when the hold starts or ends, or when the selected pattern changes.
 
 #### Scenario: Above the preset controls
 - **WHEN** the hold is running
 - **THEN** Breathe in is shown above the Breathing pattern control, alone on its row, and not next to Reset
 
+#### Scenario: Hold in the same place
+- **WHEN** the breathing part is running
+- **THEN** Hold is shown alone on the same row, centered where Breathe in appears during the hold
+
 #### Scenario: No layout jump at the hold
-- **WHEN** a Breath Retention session goes from its breathing part into the hold, and later from the hold into the recovery
+- **WHEN** a Breath Retention session goes from its breathing part into the hold, by itself or with Hold, and later from the hold into the recovery
 - **THEN** the circle and the preset controls keep their size and position
 
 #### Scenario: No layout jump on start and end
@@ -267,3 +283,37 @@ Adding a round SHALL NOT change the circle's position or size, and the list SHAL
 #### Scenario: Long list
 - **WHEN** more rounds are listed than fit the free space
 - **THEN** the list scrolls within that space, the circle is not covered, the controls stay in place, and the page does not become scrollable because of the list
+
+### Requirement: Hold skips the remaining breaths
+During the breathing part of a running Breath Retention session, the system SHALL show a Hold control. Pressing it SHALL end the breathing part at that moment, skipping the rest of the current breath and all remaining breaths, and SHALL start the hold. The Hold control SHALL be visible only while the breathing part is running.
+
+#### Scenario: Hold skips to the hold
+- **WHEN** breath 17 of 30 is running and the user presses Hold
+- **THEN** the breathing part ends at that moment, breaths 18 to 30 do not run, and the hold begins with its time at `00:00`
+
+#### Scenario: Hold during a breath out
+- **WHEN** the user presses Hold halfway through a breath out
+- **THEN** the rest of that breath out is skipped and the hold begins at once
+
+#### Scenario: Hold hidden outside the breathing part
+- **WHEN** a Breath Retention session is in its hold or recovery part, is paused, or is idle, or another preset is selected
+- **THEN** the Hold control is not visible
+
+#### Scenario: Skipped breaths stay skipped in later rounds
+- **WHEN** the user skips to the hold in round 1 and lets round 2 run without pressing Hold
+- **THEN** round 2 runs all selected breaths before its hold
+
+### Requirement: A skipped-to hold is a regular hold
+A hold started with Hold SHALL behave as a hold reached after the last breath: the hold's phase-change tone SHALL play at once, the hold display, hold time, and minute melodies SHALL count from the moment Hold was pressed, and the hold SHALL end only by Breathe in or its Space shortcut. Breath sounds of the skipped breaths SHALL NOT play.
+
+#### Scenario: Tone at once, no skipped breath sounds
+- **WHEN** sound is on and the user presses Hold during breath 17 of 30
+- **THEN** the hold's phase-change tone plays at once and no breath-in or breath-out sound plays for the skipped breaths
+
+#### Scenario: Minute melody from the skip
+- **WHEN** sound is on, the user presses Hold, and the hold runs for 65 seconds
+- **THEN** the minute melody plays once, 60 seconds after Hold was pressed
+
+#### Scenario: Round recorded as usual
+- **WHEN** the user skips to the hold, then presses Breathe in after 92 seconds
+- **THEN** the round counts as completed with a hold time of 1:32 and the recovery begins

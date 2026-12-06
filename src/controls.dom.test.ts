@@ -553,25 +553,29 @@ describe('Breath Retention controls', () => {
     expect(text('#countdown')).toBe('1/20');
   });
 
-  it('puts Breathe in on its own row above the preset controls, laid out for every pattern', async () => {
+  it('puts Hold and Breathe in on their own row above the preset controls, laid out for every pattern', async () => {
     await load();
     const row = $('#breathe-in').parentElement!;
     expect(row.classList.contains('breathe-in-row')).toBe(true);
+    expect($('#hold-now').parentElement).toBe(row);
+    expect(text('#hold-now')).toBe('Hold');
     expect(row.parentElement).toBe($('.controls'));
     expect(row.parentElement!.firstElementChild).toBe(row);
     expect(row.contains($('#reset'))).toBe(false);
     // Always laid out, so changing the pattern never moves the circle.
-    expect(css).toMatch(/\.breathe-in-row \{\s*display: flex;\s*flex-basis: 100%;/);
+    expect(css).toMatch(/\.breathe-in-row \{\s*display: grid;\s*flex-basis: 100%;/);
     expect(css).not.toMatch(/\.breathe-in-row \{\s*display: none;/);
-    // Within the row, the button keeps its space while hidden outside the hold.
-    expect(css).toMatch(/#breathe-in \{\s*visibility: hidden;/);
-    expect(css).not.toMatch(/#breathe-in \{\s*display:/);
+    // Both buttons share one cell, so the row never changes size between them.
+    expect(css).toMatch(/\.breathe-in-row > button \{\s*grid-area: 1 \/ 1;/);
+    // Within the row, the buttons keep their space while hidden.
+    expect(css).toMatch(/#breathe-in,\s*#hold-now \{\s*visibility: hidden;/);
+    expect(css).not.toMatch(/#(breathe-in|hold-now) \{\s*display:/);
   });
 
   it('runs a round: breathing, the hold, Breathe in, recovery, Done', async () => {
     await startRetention();
     expect(css).toMatch(
-      /\.app\[data-session-state='running'\]\[data-role='retention'\] #breathe-in \{\s*visibility: visible;/,
+      /\.app\[data-session-state='running'\]\[data-role='retention'\] #breathe-in,\s*\.app\[data-session-state='running'\]\[data-role='breath'\] #hold-now \{\s*visibility: visible;/,
     );
     at(16 * 3_500 + 500);
     expect(text('#countdown')).toBe('17/20');
@@ -601,6 +605,32 @@ describe('Breath Retention controls', () => {
     click('start');
     expect(rounds()).toEqual([]);
   });
+
+  it('skips the remaining breaths with Hold', async () => {
+    await startRetention();
+    at(16 * 3_500 + 500);
+    expect(text('#countdown')).toBe('17/20');
+
+    click('hold-now');
+    expect(app().dataset.role).toBe('retention');
+    expect(text('#countdown')).toBe('00:00');
+
+    at(16 * 3_500 + 500 + 92_000);
+    expect(text('#countdown')).toBe('01:32');
+    click('hold-now'); // in the hold: nothing happens
+    expect(app().dataset.role).toBe('retention');
+
+    click('breathe-in');
+    expect(text('#phase-label')).toBe('Breathe in');
+    expect(rounds()).toEqual(['Round 1 01:32']);
+    click('hold-now'); // in the recovery: nothing happens
+    expect(text('#phase-label')).toBe('Breathe in');
+
+    // The next round runs all its breaths.
+    const round2 = 16 * 3_500 + 500 + 92_000 + 1_750 + 15_000 + 1_750;
+    at(round2 + 70_000 - 1);
+    expect(text('#countdown')).toBe('20/20');
+  });
 });
 
 describe('Space key shortcuts', () => {
@@ -613,7 +643,8 @@ describe('Space key shortcuts', () => {
   const state = () => app().dataset.sessionState;
 
   // jsdom has no layout: show controls as the stylesheet does (Start only
-  // while idle, Breathe in only in the hold), everything else as shown.
+  // while idle, Hold only while breathing, Breathe in only in the hold),
+  // everything else as shown.
   beforeEach(() => {
     Object.defineProperty(HTMLElement.prototype, 'checkVisibility', {
       configurable: true,
@@ -621,6 +652,7 @@ describe('Space key shortcuts', () => {
         const { sessionState, role } = app().dataset;
         if (this.id === 'start') return sessionState === 'idle';
         if (this.id === 'breathe-in') return sessionState === 'running' && role === 'retention';
+        if (this.id === 'hold-now') return sessionState === 'running' && role === 'breath';
         return true;
       },
     });
@@ -677,15 +709,29 @@ describe('Space key shortcuts', () => {
     expect(rounds()).toEqual(['Round 1 01:32']);
   });
 
-  it('does nothing in the breathing and recovery parts', async () => {
+  it('skips to the hold in the breathing part, as Hold does', async () => {
     await load();
     choose('preset-select', 'breath-retention');
     choose('breaths-select', '20');
     click('start');
     at(16 * 3_500 + 500);
-    expect(space().defaultPrevented).toBe(false);
-    expect(text('#countdown')).toBe('17/20');
+    expect(space().defaultPrevented).toBe(true);
+    expect(app().dataset.role).toBe('retention');
+    expect(text('#countdown')).toBe('00:00');
+    // Still held: the same press does not end the hold.
+    expect(space(document.body, { repeat: true }).defaultPrevented).toBe(false);
+    expect(app().dataset.role).toBe('retention');
+    // A new press ends it.
+    at(16 * 3_500 + 500 + 30_000);
+    space();
+    expect(rounds()).toEqual(['Round 1 00:30']);
+  });
 
+  it('does nothing in the recovery part', async () => {
+    await load();
+    choose('preset-select', 'breath-retention');
+    choose('breaths-select', '20');
+    click('start');
     at(70_000 + 92_000);
     click('breathe-in');
     at(70_000 + 92_000 + 1_000);
@@ -734,6 +780,15 @@ describe('Space key shortcuts', () => {
     expect(space($('#reset')).defaultPrevented).toBe(false);
     expect(app().dataset.role).toBe('retention');
     expect(rounds()).toEqual([]);
+  });
+
+  it('leaves Space to a focused Reset in the breathing part, so it never acts as Hold', async () => {
+    await load();
+    choose('preset-select', 'breath-retention');
+    click('start');
+    at(5_000);
+    expect(space($('#reset')).defaultPrevented).toBe(false);
+    expect(app().dataset.role).toBe('breath');
   });
 });
 

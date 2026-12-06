@@ -416,6 +416,26 @@ describe('SoundScheduler with Breath Retention', () => {
     expect(fresh[0]!.startAt!).toBeLessThanOrEqual(ctx.currentTime);
     expect(fresh.filter((o) => MELODY.includes(o.frequency.value) && o.startAt! - 100 < 0.5)).toHaveLength(1);
   });
+
+  it('cancels queued breath sounds on a skip to the hold and queues the hold tone at once', () => {
+    const { ctx, clock, engine, scheduler } = setup();
+    clock.t = 16 * 3_500 + 500; // breath 17
+    scheduler.sync(engine);
+    const queued = [...ctx.oscillators];
+    expect(queued[0]!.frequency.value).toBe(523); // breath 17's breath out, still ahead
+
+    const holdStart = engine.endBreathing()!;
+    clock.t += 0.003; // real time moves on between the click and the queueing
+    scheduler.restartAt(engine, holdStart);
+    expect(queued.every((o) => o.stops.includes(0))).toBe(true);
+    const fresh = ctx.oscillators.slice(queued.length);
+    expect(fresh[0]!.frequency.value).toBe(550); // the hold's phase-change tone
+    expect(fresh[0]!.startAt!).toBeLessThanOrEqual(ctx.currentTime);
+    // No breath sounds after the skip, and the first minute melody 60 s on.
+    expect(fresh.some((o) => o.frequency.value === 880 || o.frequency.value === 523)).toBe(false);
+    expect(Math.round(fresh[1]!.startAt! - fresh[0]!.startAt!)).toBe(60);
+    expect(fresh.slice(1, 4).map((o) => o.frequency.value)).toEqual(MELODY);
+  });
 });
 
 describe('preview (debug)', () => {

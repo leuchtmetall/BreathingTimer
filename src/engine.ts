@@ -82,6 +82,8 @@ export class BreathingEngine {
   private readonly openIndex: number;
   /** Recorded hold lengths (ms), one per completed round. */
   private readonly holdsMs: number[] = [];
+  /** Session time (ms) the user skipped to the hold at, by round (sparse). */
+  private readonly holdStartsMs: number[] = [];
   /** Breath number of each breathing-part phase (0 elsewhere). */
   private readonly breathNumbers: number[];
   private readonly breathTotal: number;
@@ -112,6 +114,7 @@ export class BreathingEngine {
     if (this._state !== 'idle') return;
     this.baseMs = 0;
     this.holdsMs.length = 0;
+    this.holdStartsMs.length = 0;
     this.anchorMs = this.clock.now();
     this._state = 'running';
   }
@@ -123,6 +126,7 @@ export class BreathingEngine {
   startAt(sessionMs: number, holdsMs: readonly number[] = []): void {
     this.baseMs = sessionMs;
     this.holdsMs.splice(0, this.holdsMs.length, ...holdsMs);
+    this.holdStartsMs.length = 0;
     this.anchorMs = this.clock.now();
     this._state = 'running';
   }
@@ -143,6 +147,7 @@ export class BreathingEngine {
     this._state = 'idle';
     this.baseMs = 0;
     this.holdsMs.length = 0;
+    this.holdStartsMs.length = 0;
   }
 
   /** Recorded hold lengths in seconds, one per completed round. */
@@ -164,6 +169,24 @@ export class BreathingEngine {
       this.holdsMs.push(nowMs - placed.startMs);
       // Same expression the timeline uses for the next phase's start.
       return placed.startMs + this.holdsMs[placed.round]!;
+    }
+    return null;
+  }
+
+  /**
+   * Ends the breathing part of the running Breath Retention round early,
+   * skipping its remaining breaths, and returns the session time (ms) at which
+   * the hold begins, exactly as `cuesBetween` places it. Does nothing (null)
+   * unless running inside that breathing part.
+   */
+  endBreathing(): number | null {
+    if (this._state !== 'running' || this.openIndex < 0) return null;
+    const nowMs = this.sessionElapsedMs();
+    for (const placed of this.timeline()) {
+      if (nowMs >= placed.startMs + placed.durMs) continue;
+      if (placed.phase.role !== 'breath') return null;
+      this.holdStartsMs[placed.round] = nowMs;
+      return nowMs;
     }
     return null;
   }
@@ -246,15 +269,26 @@ export class BreathingEngine {
   /**
    * Every phase instance of a preset with a user-ended hold, in order from the
    * session start. Round lengths come from the recorded holds; the walk stops
-   * at the hold still running (its duration is Infinity). Walking from the
+   * at the hold still running (its duration is Infinity). A breathing part
+   * the user cut short ends at the recorded hold start: later breaths are
+   * left out, and the hold starts at exactly that value. Walking from the
    * start each time keeps every boundary the same float sum everywhere.
    */
   private *timeline(): Generator<PlacedPhase> {
     const phases = this.preset.phases;
     let startMs = 0;
     for (let round = 0; ; round++) {
+      const holdStartMs = this.holdStartsMs[round];
       for (let index = 0; index < phases.length; index++) {
         const phase = phases[index]!;
+        if (holdStartMs !== undefined && phase.role === 'breath') {
+          if (startMs >= holdStartMs) continue;
+          if (startMs + phase.seconds * 1000 > holdStartMs) {
+            yield { round, index, phase, startMs, durMs: holdStartMs - startMs };
+            startMs = holdStartMs;
+            continue;
+          }
+        }
         const durMs = index === this.openIndex ? (this.holdsMs[round] ?? Infinity) : phase.seconds * 1000;
         yield { round, index, phase, startMs, durMs };
         if (durMs === Infinity) return;

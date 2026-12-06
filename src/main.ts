@@ -208,16 +208,17 @@ function stepSettings(offset: number): void {
 }
 
 // Left/Right Arrow work exactly when the pattern stepping buttons do, Up/Down
-// exactly when the tempo list does. Space starts from idle and ends the
-// Breath Retention hold; it never resets, except through a focused Reset
-// button. Modified keys stay with the browser, form fields keep their own
+// exactly when the tempo list does. Space starts from idle, skips to the
+// Breath Retention hold from its breathing part, and ends that hold; it never
+// resets, except through a focused Reset button. Modified keys stay with the browser, form fields keep their own
 // keys, and a focused button keeps Space.
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const target = event.target;
   if (target instanceof HTMLElement && (target.matches('input, select, textarea') || target.isContentEditable)) return;
   if (event.key === ' ') {
-    // A held key acts once: it never starts a session and later ends a hold.
+    // A held key acts once: one press never does two of starting a session,
+    // skipping to the hold, and ending it.
     if (event.repeat || isActivatable(target)) return;
     if (engine.state === 'idle') {
       // Focused while still shown: once the session hides it, the next Tab
@@ -226,6 +227,8 @@ document.addEventListener('keydown', (event) => {
       startSession();
     } else if (engine.state === 'running' && app.dataset.role === 'retention') {
       endHold();
+    } else if (engine.state === 'running' && app.dataset.role === 'breath') {
+      skipToHold();
     } else {
       return;
     }
@@ -309,6 +312,7 @@ if (DEBUG) {
 }
 resetButton.addEventListener('click', endSession);
 button('breathe-in').addEventListener('click', endHold);
+button('hold-now').addEventListener('click', skipToHold);
 
 // Available in every session state; never touches the engine.
 const matchMedia = typeof window.matchMedia === 'function' ? (query: string) => window.matchMedia(query) : undefined;
@@ -374,6 +378,14 @@ function endHold(): void {
   update();
 }
 
+/** Hold and Space: skips the remaining breaths; queued breath sounds go, and the hold tone plays at once. */
+function skipToHold(): void {
+  const holdStartMs = engine.endBreathing();
+  if (holdStartMs === null) return;
+  sound.restartAt(engine, holdStartMs);
+  update();
+}
+
 /** Reset and Done: the last stats move below the circle, the rounds stay. */
 function endSession(): void {
   update();
@@ -409,7 +421,7 @@ function update(): void {
   else renderer.renderRunning(signal);
   favicon.show(arcColor(signal));
   renderer.renderRounds(engine.holds);
-  // The Breathe in button shows by CSS while running in the hold.
+  // Hold (breathing part) and Breathe in (hold) show by CSS while running.
   setRole(signal.role ?? '');
   setResetLabel(signal.completed > 0 ? 'Done' : 'Reset');
 }
